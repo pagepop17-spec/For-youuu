@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Christmas Village for Gladwel</title>
+<meta name="claude:search" content="An interactive 3D snowy Christmas village you can spin around 360 degrees by dragging or scrolling. A huge glowing Christmas tree with twinkling lights, openable wrapped gifts, warm cabins, pine forest, falling snow, floating embers, and holiday music.">
+<style>
+:root{--ink:#fdf1e6;--gold:#f0c46a;--rose:#ff7b9c;color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#120d1e;color:var(--ink);font-family:Georgia,'Times New Roman',serif}
+body{position:fixed;inset:0;width:100%;user-select:none;-webkit-user-select:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#veil{position:fixed;inset:0;background:#120d1e;pointer-events:none;animation:vl 2.2s ease .2s forwards}
+@keyframes vl{to{opacity:0;visibility:hidden}}
+#ttl{position:fixed;top:max(18px,env(safe-area-inset-top));left:0;right:0;text-align:center;font-style:italic;font-size:clamp(1.3rem,5.4vw,2rem);letter-spacing:.02em;text-shadow:0 2px 18px #000a;pointer-events:none;opacity:0;animation:fi 2.4s ease 1.6s forwards}
+#hint,#toast{position:fixed;left:0;right:0;text-align:center;pointer-events:none;padding:0 20px;transition:opacity 1s}
+#hint{bottom:max(26px,env(safe-area-inset-bottom));font:.74rem system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#f3dcc0;text-shadow:0 1px 10px #000;opacity:0;animation:fi 1.6s ease 3s forwards}
+#hint.off{opacity:0!important;animation:none}
+#toast{bottom:calc(max(26px,env(safe-area-inset-bottom)) + 8px);font-style:italic;font-size:clamp(1.2rem,5vw,1.6rem);color:var(--gold);text-shadow:0 2px 16px #000;opacity:0}
+#toast.on{opacity:1}
+#musicBtn{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));z-index:10;background:rgba(24,17,38,.72);backdrop-filter:blur(8px);border:1px solid rgba(240,196,106,.35);color:var(--ink);border-radius:999px;padding:8px 14px;font:.78rem system-ui,sans-serif;letter-spacing:.06em;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.4);transition:transform .2s,border-color .2s,background .2s}
+#musicBtn:hover{transform:translateY(-1px);border-color:var(--gold);background:rgba(38,26,58,.88)}
+#letterBackdrop{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,5,16,.68);backdrop-filter:blur(5px)}
+#letterBackdrop.open{display:flex}
+#letterCard{position:relative;max-width:440px;width:100%;background:linear-gradient(165deg,#24172b,#161024);border:1px solid rgba(240,196,106,.45);border-radius:18px;padding:26px 24px 22px;box-shadow:0 20px 60px rgba(0,0,0,.65),0 0 35px rgba(255,154,74,.16);color:var(--ink);animation:popIn .32s cubic-bezier(.2,1.1,.4,1)}
+@keyframes popIn{from{opacity:0;transform:scale(.92) translateY(10px)}to{opacity:1;transform:scale(1) translateY(0)}}
+#letterBadge{font:.72rem system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+#letterTitle{margin:0 0 12px;font-size:1.45rem;font-style:italic;color:#fff5e6}
+#letterBody{margin:0 0 16px;line-height:1.65;font-size:1.02rem;color:#f5e6d8;white-space:pre-line}
+#letterSign{font-style:italic;color:var(--rose);font-size:1.05rem;margin-bottom:18px}
+#closeLetter{width:100%;padding:11px 16px;border-radius:10px;border:1px solid rgba(240,196,106,.4);background:rgba(240,196,106,.14);color:var(--ink);font:.88rem system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+#closeLetter:hover{background:rgba(240,196,106,.24)}
+#err{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:1.1rem}
+#err:empty{display:none}
+@keyframes fi{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#veil,#ttl,#hint{animation-duration:.01s;animation-delay:0s}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Interactive 3D Christmas village for Gladwel. Drag to rotate, tap gifts to open them, tap the tree for a wish."></canvas>
+<button id="musicBtn" type="button" aria-pressed="false">♪ Play Carol</button>
+<div id="ttl"></div><div id="hint"></div><div id="toast"></div><div id="veil"></div><div id="err"></div>
+
+<div id="letterBackdrop" role="dialog" aria-modal="true" aria-labelledby="letterTitle">
+  <div id="letterCard">
+    <div id="letterBadge">A Gift For Gladwel</div>
+    <h2 id="letterTitle"></h2>
+    <p id="letterBody"></p>
+    <div id="letterSign"></div>
+    <button id="closeLetter" type="button">Keep Exploring</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ===== CONFIGURATION ===== */
+var CFG={
+  title:"Merry Christmas, Gladwel ♥",
+  hint:"Drag to look around · pinch to zoom · tap gifts or the tree",
+  wish:"Having you as my girlfriend is the best Christmas gift ever, Gladwel ♥",
+  notes:[
+    {
+      heading:"Note #1: Official & Over The Moon",
+      text:"I still smile thinking that you're officially my girlfriend now. Out of every snowy cabin and glowing light in this village, my favorite thing in the whole world is still just you.",
+      sign:"— From your favorite idiot ♥"
+    },
+    {
+      heading:"Note #2: Reasons I Love You",
+      text:"I love how you laugh, how you make ordinary days feel warm, and yes—even when you call me an idiot because I still love every single second with you.",
+      sign:"— Forever your favorite idiot"
+    },
+    {
+      heading:"Note #3: Our Cozy Winter Wish",
+      text:"May this Christmas bring you peace, loud laughs, warm cocoa, and all the happiness you give me every day. Here's to many more winters together, Gladwel.",
+      sign:"— Yours always, your favorite idiot"
+    },
+    {
+      heading:"Note #4: Secret Bonus Hug",
+      text:"Consider this your official virtual hug coupon, redeemable immediately for extra cuddles, zero arguments, and one very devoted boyfriend.",
+      sign:"— Sent with love by your favorite idiot"
+    }
+  ]
+};
+/* ========================== */
+(function(){
+var $=function(s){return document.querySelector(s)};
+$('#ttl').textContent=CFG.title;$('#hint').textContent=CFG.hint;
+if(typeof THREE==='undefined'){$('#err').textContent='The 3D engine could not load. Check your connection and refresh.';return}
+var R;try{R=new THREE.WebGLRenderer({canvas:$('#gl'),antialias:devicePixelRatio<2,powerPreference:'high-performance'})}catch(e){$('#err').textContent='This device could not start 3D graphics.';return}
+var mob=Math.min(innerWidth,innerHeight)<700,PI=Math.PI,TAU=PI*2,rnd=Math.random,i,j;
+R.setPixelRatio(Math.min(devicePixelRatio||1,mob?1.5:2));
+function sm(a,b,x){x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)}
+function gh(x,z){return(Math.sin(x*.05)*Math.cos(z*.04)*2.2+Math.sin(x*.13+z*.09)*.6)*sm(20,50,Math.sqrt(x*x+z*z))}
+function tex(hard){var c=document.createElement('canvas');c.width=c.height=64;var g=c.getContext('2d'),q=g.createRadialGradient(32,32,0,32,32,32);
+if(hard){q.addColorStop(0,'#fff');q.addColorStop(.8,'#fff');q.addColorStop(1,'rgba(255,255,255,0)')}else{q.addColorStop(0,'rgba(255,255,255,1)');q.addColorStop(.25,'rgba(255,255,255,.5)');q.addColorStop(1,'rgba(255,255,255,0)')}
+g.fillStyle=q;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+var gt=tex(),mt=tex(1);
+function glow(col,sc,op,x,y,z,fog){var s=new THREE.Sprite(new THREE.SpriteMaterial({map:gt,color:col,opacity:op,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:!!fog}));s.scale.set(sc,sc,1);s.position.set(x,y,z);return s}
+
+var scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x2a2540,.014);
+var cam=new THREE.PerspectiveCamera(58,1,.1,420);
+scene.add(new THREE.HemisphereLight(0x5a6cac,0x1b1f38,.9));
+var mn=new THREE.DirectionalLight(0x8fa6e0,.6);mn.position.set(-60,90,-80);scene.add(mn);
+var pl=new THREE.PointLight(0xffb060,2.4,70,2);pl.position.set(0,10,0);scene.add(pl);
+var pl2=new THREE.PointLight(0xff9a4a,1.8,34,2);pl2.position.set(0,3,0);scene.add(pl2);
+
+/* sky, stars, moon */
+var sg=new THREE.SphereGeometry(300,24,14),pp=sg.attributes.position,cl=[],c0=new THREE.Color('#241c33'),ch=new THREE.Color('#9a5538'),ct=new THREE.Color('#070c26'),cc=new THREE.Color();
+for(i=0;i<pp.count;i++){var hh=pp.getY(i)/300;if(hh<0)cc.copy(c0);else cc.copy(ch).lerp(ct,Math.pow(hh,.45));cl.push(cc.r,cc.g,cc.b)}
+sg.setAttribute('color',new THREE.Float32BufferAttribute(cl,3));
+scene.add(new THREE.Mesh(sg,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false})));
+var sp=[];for(i=0;i<280;i++){var a=rnd()*TAU,e=.12+rnd()*1.35;sp.push(Math.cos(a)*Math.cos(e)*280,Math.sin(e)*280,Math.sin(a)*Math.cos(e)*280)}
+var sgm=new THREE.BufferGeometry();sgm.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+scene.add(new THREE.Points(sgm,new THREE.PointsMaterial({size:1.8,sizeAttenuation:false,color:0xffffff,transparent:true,opacity:.8,fog:false,depthWrite:false})));
+var moon=new THREE.Sprite(new THREE.SpriteMaterial({map:mt,color:0xfff4dc,fog:false,depthWrite:false}));moon.scale.set(26,26,1);moon.position.set(-140,130,-170);scene.add(moon);
+scene.add(glow(0xbcd0ff,90,.22,-140,130,-170,0));
+
+/* ground + warm light pool */
+var gg=new THREE.PlaneGeometry(420,420,84,84);gg.rotateX(-PI/2);var gp=gg.attributes.position;for(i=0;i<gp.count;i++)gp.setY(i,gh(gp.getX(i),gp.getZ(i)));gg.computeVertexNormals();
+scene.add(new THREE.Mesh(gg,new THREE.MeshStandardMaterial({color:0xc9d5ee,roughness:.95,metalness:0})));
+var poolG=new THREE.CircleGeometry(26,40);poolG.rotateX(-PI/2);
+var pool=new THREE.Mesh(poolG,new THREE.MeshBasicMaterial({map:gt,color:0xff8a3a,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));pool.position.y=.25;scene.add(pool);
+
+/* hero tree */
+var tree=new THREE.Group();scene.add(tree);
+var gm=new THREE.MeshStandardMaterial({color:0x14543a,roughness:.85,emissive:0x04180f}),cap=new THREE.MeshStandardMaterial({color:0xe6eefb,roughness:.9,emissive:0x1a2030});
+for(i=0;i<6;i++){var r=7.6-1.2*i,h=5.2,by=1.6+3.1*i,m=new THREE.Mesh(new THREE.ConeGeometry(r,h,22),gm);m.position.y=by+h/2;tree.add(m);
+var m2=new THREE.Mesh(new THREE.ConeGeometry(r*.52,h*.42,22),cap);m2.position.y=by+h*.79;tree.add(m2)}
+var tk=new THREE.Mesh(new THREE.CylinderGeometry(.9,1.1,3,10),new THREE.MeshStandardMaterial({color:0x4a2c1a,roughness:1}));tk.position.y=1.5;tree.add(tk);
+var ssh=new THREE.Shape();for(i=0;i<10;i++){var an=-PI/2+i*PI/5,rr=i%2?.55:1.3;ssh[i?'lineTo':'moveTo'](Math.cos(an)*rr,-Math.sin(an)*rr)}
+var sgeo=new THREE.ExtrudeGeometry(ssh,{depth:.4,bevelEnabled:false});sgeo.translate(0,0,-.2);
+var star=new THREE.Mesh(sgeo,new THREE.MeshBasicMaterial({color:0xffd77f}));star.position.y=22.9;tree.add(star);
+var sglow=glow(0xffc266,10,.9,0,22.9,0,0);tree.add(sglow);
+function radAt(y){return Math.max(.3,7.5*(1-(y-1.5)/21))}
+
+/* twinkling lights */
+var NL=mob?420:560,lp=new Float32Array(NL*3),ls=new Float32Array(NL),lph=new Float32Array(NL),lc=new Float32Array(NL*3),pal=[[1,.78,.4],[1,.93,.8],[1,.35,.4],[1,.6,.25],[.7,.85,1]];
+for(i=0;i<NL;i++){var s=i/NL,y=2.2+s*19.6,a2=s*TAU*9+(i%2)*PI,RR=radAt(y)+.25,pc=pal[Math.floor(rnd()*5)];lp[i*3]=Math.cos(a2)*RR;lp[i*3+1]=y;lp[i*3+2]=Math.sin(a2)*RR;ls[i]=.8+rnd()*.7;lph[i]=rnd();lc[i*3]=pc[0];lc[i*3+1]=pc[1];lc[i*3+2]=pc[2]}
+var lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.BufferAttribute(lp,3));lg.setAttribute('aS',new THREE.BufferAttribute(ls,1));lg.setAttribute('aP',new THREE.BufferAttribute(lph,1));lg.setAttribute('aC',new THREE.BufferAttribute(lc,3));
+var U={uT:{value:0},uPR:{value:R.getPixelRatio()},uB:{value:0}};
+var lm=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+vertexShader:'uniform float uT,uPR,uB;attribute float aS,aP;attribute vec3 aC;varying vec3 vC;varying float vA;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;vA=.6+.4*sin(uT*2.2+aP*6.283);vC=aC*(1.+uB*.8);gl_PointSize=aS*(1.+uB*.5)*uPR*(280./-mv.z);}',
+fragmentShader:'varying vec3 vC;varying float vA;void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,0.,d);a*=a;gl_FragColor=vec4(vC,a*vA);}'});
+tree.add(new THREE.Points(lg,lm));
+
+/* ornaments */
+var NO=46,orn=new THREE.InstancedMesh(new THREE.SphereGeometry(.38,12,10),new THREE.MeshStandardMaterial({roughness:.25,metalness:.6}),NO),dm=new THREE.Object3D(),oc=[0xb3203f,0xe8bd63,0x7a1230,0xcfd8ea];
+for(i=0;i<NO;i++){var oy=3+rnd()*16.5,oa=rnd()*TAU,orr=radAt(oy)+.1;dm.position.set(Math.cos(oa)*orr,oy,Math.sin(oa)*orr);dm.updateMatrix();orn.setMatrixAt(i,dm.matrix);orn.setColorAt(i,new THREE.Color(oc[i%4]))}
+orn.instanceMatrix.needsUpdate=true;orn.instanceColor.needsUpdate=true;tree.add(orn);
+tree.add(glow(0xff9a4a,46,.32,0,11,0,0));tree.add(glow(0xff6a30,92,.16,0,11,0,0));
+
+/* openable gifts */
+var giftsGroup=new THREE.Group();scene.add(giftsGroup);
+var gifts=[];
+var gc=[0x8d1736,0x1d5a3a,0xc99a3f,0x243b73,0xa61c46,0x2f6b50,0xcfd8ea];
+var rb=new THREE.MeshStandardMaterial({color:0xf3c96b,roughness:.35,metalness:.55,emissive:0x2e1a00});
+for(i=0;i<8;i++){
+  var ga=i/8*TAU+.25,gr=8.8+(i%3)*1.15;
+  var w=1.45+(i%2)*.45,hh2=1.15+(i%3)*.25,lidH=.24;
+  var g=new THREE.Group();
+  var boxMat=new THREE.MeshStandardMaterial({color:gc[i%gc.length],roughness:.45,emissive:0x14050a});
+  var bx=new THREE.Mesh(new THREE.BoxGeometry(w,hh2,w),boxMat);
+  bx.position.y=hh2/2;
+  g.add(bx);
+
+  var r1=new THREE.Mesh(new THREE.BoxGeometry(w*.16,hh2+.02,w+.03),rb);r1.position.y=hh2/2;g.add(r1);
+  var r2=new THREE.Mesh(new THREE.BoxGeometry(w+.03,hh2+.02,w*.16),rb);r2.position.y=hh2/2;g.add(r2);
+
+  var lid=new THREE.Group();
+  lid.position.y=hh2+lidH/2;
+  var lidMesh=new THREE.Mesh(new THREE.BoxGeometry(w+.14,lidH,w+.14),boxMat);
+  lid.add(lidMesh);
+  var lr1=new THREE.Mesh(new THREE.BoxGeometry(w*.17,lidH+.03,w+.17),rb);lid.add(lr1);
+  var lr2=new THREE.Mesh(new THREE.BoxGeometry(w+.17,lidH+.03,w*.17),rb);lid.add(lr2);
+  var bow=new THREE.Mesh(new THREE.TorusGeometry(.24,.07,8,14),rb);
+  bow.position.y=lidH/2+.12;
+  lid.add(bow);
+  g.add(lid);
+
+  var coreGlow=glow(0xff8fa3,2.4,.85,0,hh2*.65,0,0);
+  coreGlow.visible=false;
+  g.add(coreGlow);
+
+  g.traverse(function(obj){obj.userData.giftIndex=i});
+  g.position.set(Math.cos(ga)*gr,gh(Math.cos(ga)*gr,Math.sin(ga)*gr),Math.sin(ga)*gr);
+  g.rotation.y=rnd()*PI;
+  giftsGroup.add(g);
+
+  gifts.push({
+    group:g,
+    lid:lid,
+    coreGlow:coreGlow,
+    baseLidY:lid.position.y,
+    open:false,
+    anim:0,
+    note:CFG.notes[i%CFG.notes.length]
+  });
+}
+
+/* cabins */
+var woodM=new THREE.MeshStandardMaterial({color:0x4a2c1c,roughness:.9,emissive:0x0c0604}),snowM=new THREE.MeshStandardMaterial({color:0xeef3fc,roughness:.9,emissive:0x141b2a}),wm=new THREE.MeshBasicMaterial({color:0xffc062}),dr=new THREE.MeshBasicMaterial({color:0x2a1510}),
+wp=new THREE.PlaneGeometry(.9,1),spG=new THREE.CircleGeometry(4.5,24),wins=[],cp=[];spG.rotateX(-PI/2);
+var spM=new THREE.MeshBasicMaterial({map:gt,color:0xff9a3a,transparent:true,opacity:.4,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
+function cabin(ang,rad,w,d,h){var g=new THREE.Group(),x=Math.cos(ang)*rad,z=Math.sin(ang)*rad;cp.push([x,z]);
+var b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),woodM);b.position.y=h/2;g.add(b);
+var rh=w*.5+.8,sh=new THREE.Shape();sh.moveTo(-w/2-.5,0);sh.lineTo(0,rh);sh.lineTo(w/2+.5,0);sh.lineTo(-w/2-.5,0);
+var rg=new THREE.ExtrudeGeometry(sh,{depth:d+.9,bevelEnabled:false});rg.translate(0,0,-(d+.9)/2);var rf=new THREE.Mesh(rg,snowM);rf.position.y=h;g.add(rf);
+var ch=new THREE.Mesh(new THREE.BoxGeometry(.9,2.4,.9),woodM);ch.position.set(w*.28,h+rh*.55,-d*.15);g.add(ch);
+var cs=new THREE.Mesh(new THREE.BoxGeometry(1.1,.3,1.1),snowM);cs.position.set(w*.28,h+rh*.55+1.3,-d*.15);g.add(cs);
+[-.27,.27].forEach(function(k){var p=new THREE.Mesh(wp,wm);p.position.set(w*k,h*.58,d/2+.02);g.add(p);var s=glow(0xffa84a,3.4,.6,w*k,h*.58,d/2+.3,1);g.add(s);wins.push(s)});
+var door=new THREE.Mesh(new THREE.PlaneGeometry(.9,1.7),dr);door.position.set(0,.85,d/2+.02);g.add(door);
+var sp2=new THREE.Mesh(spG,spM);sp2.position.set(0,.25,d/2+3.2);g.add(sp2);
+g.position.set(x,gh(x,z),z);g.rotation.y=Math.atan2(-x,-z);scene.add(g)}
+for(i=0;i<8;i++)cabin(i/8*TAU+.35+rnd()*.2,33+rnd()*12,5.6+rnd()*2.4,5+rnd()*2,3.6+rnd()**.9);
+
+/* lamp posts */
+var pm=new THREE.MeshStandardMaterial({color:0x1a1a24,roughness:.7});
+for(i=0;i<10;i++){var la=i/10*TAU+.15,lx=Math.cos(la)*17.5,lz=Math.sin(la)*17.5,pole=new THREE.Mesh(new THREE.CylinderGeometry(.1,.14,3.2,6),pm);pole.position.set(lx,1.6,lz);scene.add(pole);
+var orb=new THREE.Mesh(new THREE.SphereGeometry(.28,8,6),new THREE.MeshBasicMaterial({color:0xffd58a}));orb.position.set(lx,3.3,lz);scene.add(orb);scene.add(glow(0xffb85a,4,.75,lx,3.3,lz,1))}
+
+/* forest (instanced) */
+var fpos=[];for(i=0;i<500&&fpos.length<(mob?130:190);i++){var fa=rnd()*TAU,fr=24+Math.pow(rnd(),.8)*90,fx=Math.cos(fa)*fr,fz=Math.sin(fa)*fr,ok=true;
+for(j=0;j<cp.length;j++){if(Math.hypot(fx-cp[j][0],fz-cp[j][1])<9){ok=false;break}}if(ok)fpos.push([fx,fz,1.8+rnd()*3.2])}
+var cg=new THREE.ConeGeometry(1,1,8),fc=[0x133d2f,0x18483a,0xcfdcf0];
+for(j=0;j<3;j++){var fm=new THREE.InstancedMesh(cg,new THREE.MeshStandardMaterial({roughness:.9,emissive:j==2?0x10151f:0x030c08}),fpos.length);
+for(i=0;i<fpos.length;i++){var f=fpos[i],sc=f[2];dm.position.set(f[0],gh(f[0],f[1])+sc*(.7+.8*j),f[1]);dm.scale.set(sc*(1.25-.3*j),sc*1.35,sc*(1.25-.3*j));dm.rotation.set(0,i,0);dm.updateMatrix();fm.setMatrixAt(i,dm.matrix);fm.setColorAt(i,new THREE.Color(fc[j]).multiplyScalar(.85+rnd()*.3))}
+fm.instanceMatrix.needsUpdate=true;fm.instanceColor.needsUpdate=true;scene.add(fm)}
+dm.scale.set(1,1,1);dm.rotation.set(0,0,0);
+
+/* snow + embers */
+var NS=mob?900:1500,snp=new Float32Array(NS*3),sps=new Float32Array(NS),sph=new Float32Array(NS);
+for(i=0;i<NS;i++){snp[i*3]=(rnd()-.5)*120;snp[i*3+1]=rnd()*48;snp[i*3+2]=(rnd()-.5)*120;sps[i]=1+rnd()*2.2;sph[i]=rnd()*TAU}
+var sng=new THREE.BufferGeometry();sng.setAttribute('position',new THREE.BufferAttribute(snp,3));
+scene.add(new THREE.Points(sng,new THREE.PointsMaterial({map:gt,size:.5,transparent:true,opacity:.9,depthWrite:false})));
+var NE=mob?110:170,emp=new Float32Array(NE*3),emv=new Float32Array(NE);
+function reE(k){var a=rnd()*TAU,r=2+rnd()*16;emp[k*3]=Math.cos(a)*r;emp[k*3+1]=rnd()*3;emp[k*3+2]=Math.sin(a)*r;emv[k]=.6+rnd()*1.2}
+for(i=0;i<NE;i++){reE(i);emp[i*3+1]=rnd()*30}
+var emg=new THREE.BufferGeometry();emg.setAttribute('position',new THREE.BufferAttribute(emp,3));
+scene.add(new THREE.Points(emg,new THREE.PointsMaterial({map:gt,color:0xffa24a,size:.55,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false})));
+
+/* gentle holiday chime synthesizer (Web Audio API) */
+var musicBtn=$('#musicBtn'),audioCtx=null,musicOn=false,musicTimer=null,stepIdx=0;
+// "We Wish You a Merry Christmas" (frequencies in Hz, duration in beats at ~112 BPM)
+var carol=[
+  [392.00,1],[523.25,1],[523.25,.5],[587.33,.5],[523.25,.5],[493.88,.5],
+  [440.00,1],[440.00,1],[440.00,1],[587.33,1],[587.33,.5],[659.25,.5],[587.33,.5],[523.25,.5],
+  [493.88,1],[392.00,1],[392.00,1],[659.25,1],[659.25,.5],[698.46,.5],[659.25,.5],[587.33,.5],
+  [523.25,1],[440.00,1],[392.00,.5],[392.00,.5],[440.00,1],[587.33,1],[493.88,1],[523.25,2]
+];
+function playChimeNote(freq,durSec){
+  if(!audioCtx)return;
+  var now=audioCtx.currentTime;
+  var osc=audioCtx.createOscillator();
+  var over=audioCtx.createOscillator();
+  var gain=audioCtx.createGain();
+  osc.type='sine';
+  over.type='triangle';
+  osc.frequency.setValueAtTime(freq,now);
+  over.frequency.setValueAtTime(freq*2,now);
+
+  var overGain=audioCtx.createGain();
+  overGain.gain.setValueAtTime(0.03,now);
+
+  gain.gain.setValueAtTime(0.0001,now);
+  gain.gain.linearRamp
